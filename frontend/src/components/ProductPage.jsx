@@ -8,6 +8,8 @@ export default function ProductPage() {
   const navigate = useNavigate();
   const fetchProductById = useProductStore((s) => s.fetchProductById);
   const updateProduct = useProductStore((s) => s.updateProduct);
+  // Si alguien entra a /product/:id a mano en la versión publicada, no mostramos el formulario (HU05)
+  const readOnly = useProductStore((s) => s.readOnly);
 
   const [form, setForm] = useState({ name: "", price: "", image: "" });
   const [loading, setLoading] = useState(true);
@@ -71,8 +73,14 @@ export default function ProductPage() {
           </div>
         )}
 
-        {/* Si el producto no existe, no mostramos el formulario */}
-        {!notFound && (
+        {readOnly && (
+          <div role="alert" className="alert alert-info">
+            <span>Este catálogo es de solo consulta, no se pueden editar productos.</span>
+          </div>
+        )}
+
+        {/* Si el producto no existe o el catálogo es de solo consulta, no mostramos el formulario */}
+        {!notFound && !readOnly && (
           <div className="flex flex-col gap-3">
             <input className="input input-bordered" name="name" placeholder="Nombre" value={form.name} onChange={handleChange} />
             <input className="input input-bordered" name="price" type="number" placeholder="Precio" value={form.price} onChange={handleChange} />

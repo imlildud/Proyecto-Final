@@ -4,6 +4,8 @@ import { useProductStore } from "../store/useProductStore";
 
 export default function ProductCard({ product }) {
   const deleteProduct = useProductStore((state) => state.deleteProduct);
+  // En la versión publicada (solo consulta) no se muestran Editar ni Eliminar (HU05)
+  const readOnly = useProductStore((state) => state.readOnly);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
 
@@ -45,19 +47,21 @@ export default function ProductCard({ product }) {
           </p>
         )}
 
-        <div className="card-actions justify-end gap-2">
-          <Link to={`/product/${product.id}`} className="btn btn-sm btn-outline">
-            Editar
-          </Link>
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={deleting}
-            className="btn btn-sm btn-error btn-outline"
-          >
-            {deleting ? "Eliminando..." : "Eliminar"}
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="card-actions justify-end gap-2">
+            <Link to={`/product/${product.id}`} className="btn btn-sm btn-outline">
+              Editar
+            </Link>
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="btn btn-sm btn-error btn-outline"
+            >
+              {deleting ? "Eliminando..." : "Eliminar"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
