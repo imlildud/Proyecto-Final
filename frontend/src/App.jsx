@@ -9,7 +9,7 @@ import ProductPage from "./components/ProductPage";
 
 // Pantalla principal: catálogo de productos y formulario de alta
 function Home() {
-  const { products, loading, error, fetchProducts } = useProductStore();
+  const { products, loading, error, fetchProducts, readOnly } = useProductStore();
   // Estado local para mostrar u ocultar el formulario de nuevo producto
   const [showForm, setShowForm] = useState(false);
 
@@ -21,18 +21,22 @@ function Home() {
     <div className="min-h-screen bg-base-200">
       <header className="navbar bg-base-100 shadow px-6 justify-between">
         <h1 className="text-2xl font-bold">🛒 Catálogo de productos</h1>
-        {/* Botón para abrir/cerrar el formulario de registro (HU02) */}
-        <button
-          className="btn btn-primary btn-sm"
-          onClick={() => setShowForm((prev) => !prev)}
-        >
-          {showForm ? "Cerrar formulario" : "+ Nuevo producto"}
-        </button>
+        {/* Botón para abrir/cerrar el formulario de registro (HU02); en solo consulta (HU05) no se muestra */}
+        {readOnly ? (
+          <span className="badge badge-outline">Solo consulta</span>
+        ) : (
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={() => setShowForm((prev) => !prev)}
+          >
+            {showForm ? "Cerrar formulario" : "+ Nuevo producto"}
+          </button>
+        )}
       </header>
 
       <main className="max-w-6xl mx-auto p-6">
         {/* Formulario desplegable para dar de alta un producto*/}
-        {showForm && (
+        {showForm && !readOnly && (
           <div className="card bg-base-100 shadow-md p-6 mb-6 max-w-lg mx-auto">
             <h2 className="text-lg font-bold mb-4">Registrar nuevo producto</h2>
             <ProductForm onSuccess={() => setShowForm(false)} />
@@ -73,6 +77,13 @@ function Home() {
 }
 
 export default function App() {
+  const fetchConfig = useProductStore((state) => state.fetchConfig);
+
+  // Al abrir la app (en cualquier ruta) averiguamos si el catálogo es de solo consulta (HU05)
+  useEffect(() => {
+    fetchConfig();
+  }, [fetchConfig]);
+
   return (
     // Rutas de la aplicación: catálogo en "/" y edición de un producto en "/product/:id" (Jornada 3)
     <Routes>
