@@ -8,6 +8,19 @@ export const useProductStore = create((set) => ({
   products: [],
   loading: false,
   error: null,
+  // Modo solo consulta (HU05). Arranca en true por seguridad: los botones de
+  // escritura solo aparecen cuando la API confirma que se puede escribir.
+  readOnly: true,
+
+  // Pregunta a la API si el catálogo es de solo consulta (GET /api/config)
+  fetchConfig: async () => {
+    try {
+      const response = await axios.get(`${API}/api/config`);
+      set({ readOnly: Boolean(response.data.data.readOnly) });
+    } catch (err) {
+      set({ readOnly: true });
+    }
+  },
 
   fetchProducts: async () => {
     set({ loading: true, error: null });

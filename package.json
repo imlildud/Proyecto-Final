@@ -1,0 +1,10 @@
+{
+  "name": "proyecto-final",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Catálogo PERN: scripts para compilar y arrancar todo desde la raíz (Render)",
+  "scripts": {
+    "build": "npm install --prefix frontend --include=dev && npm run build --prefix frontend && npm install --prefix backend",
+    "start": "npm start --prefix backend"
+  }
+}
