@@ -4,6 +4,21 @@ import axios from "axios";
 // En desarrollo Vite redirige /api al backend; en despliegue se usa VITE_API_URL
 const API = import.meta.env.VITE_API_URL || "";
 
+// Para que la cookie de sesión (login) viaje en las peticiones.
+// Con la misma URL para React y la API (Vite con proxy, o Render) ya viaja sola;
+// esto solo hace falta si algún día se usan dos direcciones distintas.
+axios.defaults.withCredentials = true;
+
+// Si una operación de escritura responde 401, la sesión se venció: limpiamos al usuario
+// y devolvemos un mensaje claro. Si no fue 401, devuelve null.
+const mensajeSiSesionVencio = (err, set) => {
+  if (err.response?.status === 401) {
+    set({ user: null });
+    return "Tu sesión expiró. Inicia sesión de nuevo.";
+  }
+  return null;
+};
+
 export const useProductStore = create((set) => ({
   products: [],
   loading: false,
@@ -12,6 +27,11 @@ export const useProductStore = create((set) => ({
   // escritura solo aparecen cuando la API confirma que se puede escribir.
   readOnly: true,
 
+  // Login con roles. user es { id, email, role } o null si nadie inició sesión.
+  user: null,
+  // false hasta que la API responde quién es el usuario (evita parpadeos en pantalla)
+  authChecked: false,
+
   // Pregunta a la API si el catálogo es de solo consulta (GET /api/config)
   fetchConfig: async () => {
     try {
@@ -19,6 +39,37 @@ export const useProductStore = create((set) => ({
       set({ readOnly: Boolean(response.data.data.readOnly) });
     } catch (err) {
       set({ readOnly: true });
+    }
+  },
+
+  // Pregunta a la API quién tiene la sesión abierta (GET /api/auth/me)
+  fetchMe: async () => {
+    try {
+      const response = await axios.get(`${API}/api/auth/me`);
+      set({ user: response.data.data, authChecked: true });
+    } catch (err) {
+      set({ user: null, authChecked: true });
+    }
+  },
+
+  // Iniciar sesión (POST /api/auth/login)
+  login: async (email, password) => {
+    try {
+      const response = await axios.post(`${API}/api/auth/login`, { email, password });
+      set({ user: response.data.data, authChecked: true });
+      return { success: true };
+    } catch (err) {
+      const message = err.response?.data?.message || "No se pudo iniciar sesión";
+      return { success: false, message };
+    }
+  },
+
+  // Cerrar sesión (POST /api/auth/logout)
+  logout: async () => {
+    try {
+      await axios.post(`${API}/api/auth/logout`);
+    } finally {
+      set({ user: null });
     }
   },
 
@@ -46,7 +97,9 @@ export const useProductStore = create((set) => ({
     } catch (err) {
       // Capturamos el mensaje de error enviado por Zod o el servidor
       const message =
-        err.response?.data?.message || "No se pudo registrar el producto";
+        mensajeSiSesionVencio(err, set) ||
+        err.response?.data?.message ||
+        "No se pudo registrar el producto";
       const fieldErrors = err.response?.data?.errors || null;
       return { success: false, message, fieldErrors };
     }
@@ -81,7 +134,9 @@ export const useProductStore = create((set) => ({
     } catch (err) {
       // Capturamos el mensaje de error enviado por Zod o el servidor
       const message =
-        err.response?.data?.message || "No se pudo actualizar el producto";
+        mensajeSiSesionVencio(err, set) ||
+        err.response?.data?.message ||
+        "No se pudo actualizar el producto";
       const fieldErrors = err.response?.data?.errors || null;
       return { success: false, message, fieldErrors };
     }
@@ -100,8 +155,16 @@ export const useProductStore = create((set) => ({
       return { success: true };
     } catch (err) {
       const message =
-        err.response?.data?.message || "No se pudo eliminar el producto";
+        mensajeSiSesionVencio(err, set) ||
+        err.response?.data?.message ||
+        "No se pudo eliminar el producto";
       return { success: false, message };
     }
   },
 }));
+
+// ¿Puede esta persona crear, editar y eliminar? Solo un admin con sesión y con el
+// catálogo en modo de escritura. Es solo para mostrar u ocultar botones:
+// el permiso real lo comprueba siempre la API.
+export const useCanWrite = () =>
+  useProductStore((state) => !state.readOnly && state.user?.role === "admin");
