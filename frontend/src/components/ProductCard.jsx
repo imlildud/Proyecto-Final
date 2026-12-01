@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useProductStore } from "../store/useProductStore";
+import { useProductStore, useCanWrite } from "../store/useProductStore";
 
 export default function ProductCard({ product }) {
   const deleteProduct = useProductStore((state) => state.deleteProduct);
-  // En la versión publicada (solo consulta) no se muestran Editar ni Eliminar (HU05)
-  const readOnly = useProductStore((state) => state.readOnly);
+  // Editar y Eliminar solo se muestran al administrador con sesión (y si el catálogo no es de solo consulta)
+  const canWrite = useCanWrite();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
 
@@ -47,7 +47,7 @@ export default function ProductCard({ product }) {
           </p>
         )}
 
-        {!readOnly && (
+        {canWrite && (
           <div className="card-actions justify-end gap-2">
             <Link to={`/product/${product.id}`} className="btn btn-sm btn-outline">
               Editar

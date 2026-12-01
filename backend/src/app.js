@@ -7,7 +7,9 @@ import helmet from "helmet";
 import morgan from "morgan";
 import productRoutes from "./routes/productRoutes.js";
 import systemRoutes from "./routes/systemRoutes.js";
+import authRoutes from "./routes/authRoutes.js";
 import { readOnlyGuard } from "./middleware/readOnly.js";
+import { sessionMiddleware } from "./middleware/session.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -16,7 +18,8 @@ const app = express();
 app.set("trust proxy", 1);
 
 app.use(express.json());
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
+// credentials: true permite que la cookie de sesión viaje si React y la API están en orígenes distintos
+app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173", credentials: true }));
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -34,10 +37,15 @@ app.use(
 );
 app.use(morgan("dev"));
 
-// Con READ_ONLY=true bloquea POST/PUT/DELETE en toda la API (HU05)
+// Sesión con cookie: identifica a quien inició sesión (login con roles)
+app.use("/api", sessionMiddleware);
+
+// Con READ_ONLY=true bloquea POST/PUT/DELETE en toda la API (HU05).
+// Es un interruptor general de emergencia; los permisos por rol se revisan en productRoutes.
 app.use("/api", readOnlyGuard);
 
 app.use("/api", systemRoutes);
+app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
 
 // Cualquier otra ruta /api responde JSON, no la página de React

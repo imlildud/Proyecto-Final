@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { useProductStore } from "../store/useProductStore";
+import { useProductStore, useCanWrite } from "../store/useProductStore";
 
 // Pantalla de edición de un producto (Jornada 3 - HU03)
 export default function ProductPage() {
@@ -8,8 +8,11 @@ export default function ProductPage() {
   const navigate = useNavigate();
   const fetchProductById = useProductStore((s) => s.fetchProductById);
   const updateProduct = useProductStore((s) => s.updateProduct);
-  // Si alguien entra a /product/:id a mano en la versión publicada, no mostramos el formulario (HU05)
+  // Si alguien entra a /product/:id a mano sin ser administrador, no mostramos el formulario
   const readOnly = useProductStore((s) => s.readOnly);
+  const user = useProductStore((s) => s.user);
+  const authChecked = useProductStore((s) => s.authChecked);
+  const canWrite = useCanWrite();
 
   const [form, setForm] = useState({ name: "", price: "", image: "" });
   const [loading, setLoading] = useState(true);
@@ -53,7 +56,7 @@ export default function ProductPage() {
     }
   };
 
-  if (loading) {
+  if (loading || !authChecked) {
     return (
       <div className="flex justify-center py-20">
         <span className="loading loading-spinner loading-lg" />
@@ -73,14 +76,25 @@ export default function ProductPage() {
           </div>
         )}
 
-        {readOnly && (
+        {readOnly ? (
           <div role="alert" className="alert alert-info">
             <span>Este catálogo es de solo consulta, no se pueden editar productos.</span>
           </div>
-        )}
+        ) : !user ? (
+          <div role="alert" className="alert alert-info">
+            <span>
+              Para editar productos inicia sesión como administrador.{" "}
+              <Link to="/login" className="link">Iniciar sesión</Link>
+            </span>
+          </div>
+        ) : !canWrite ? (
+          <div role="alert" className="alert alert-warning">
+            <span>Tu cuenta ({user.role}) no tiene permiso para editar productos.</span>
+          </div>
+        ) : null}
 
-        {/* Si el producto no existe o el catálogo es de solo consulta, no mostramos el formulario */}
-        {!notFound && !readOnly && (
+        {/* Si el producto no existe o no se tiene permiso, no mostramos el formulario */}
+        {!notFound && canWrite && (
           <div className="flex flex-col gap-3">
             <input className="input input-bordered" name="name" placeholder="Nombre" value={form.name} onChange={handleChange} />
             <input className="input input-bordered" name="price" type="number" placeholder="Precio" value={form.price} onChange={handleChange} />
