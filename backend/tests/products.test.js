@@ -1,7 +1,8 @@
 import "dotenv/config";
 import request from "supertest";
 import app from "../src/app.js";
-import { pool } from "../src/config/db.js";
+import { pool, sequelize } from "../src/config/db.js";
+import Product from "../src/models/Product.js";
 import {
   prepararUsuarios,
   crearUsuarioDePrueba,
@@ -15,35 +16,31 @@ const valido = {
   image: "https://picsum.photos/seed/test/400/300",
 };
 
-// Id del producto creado en la prueba de alta; se declara aquí para limpiarlo al final
 let createdProductId;
 
-// Crear, editar y eliminar ahora exigen iniciar sesión como administrador (login con roles),
-// así que estas pruebas usan un agente con la sesión de un admin de prueba.
+// Las rutas de escritura requieren una sesión de administrador.
 let admin;
 const readOnlyOriginal = process.env.READ_ONLY;
 
 beforeAll(async () => {
-  process.env.READ_ONLY = "false"; // estas pruebas necesitan escribir
+  process.env.READ_ONLY = "false";
   await prepararUsuarios();
   const usuario = await crearUsuarioDePrueba("admin");
   admin = await iniciarSesion(usuario);
 });
 
-// Se ejecuta una sola vez, cuando terminan TODAS las pruebas del archivo.
-// Antes estaba dentro del primer describe y cerraba el pool antes de las pruebas de PUT.
 afterAll(async () => {
   if (createdProductId) {
-    await pool.query("DELETE FROM products WHERE id = $1", [createdProductId]);
+    await Product.destroy({ where: { id: createdProductId } });
   }
   await limpiarUsuarios();
   if (readOnlyOriginal === undefined) delete process.env.READ_ONLY;
   else process.env.READ_ONLY = readOnlyOriginal;
+  await sequelize.close();
   await pool.end();
 });
 
 describe("API /api/products - Jornada 2 (HU02 Alta)", () => {
-  // Caso de aceptación 1: Alta válida responde 201 y limpia espacios en el nombre
   test("POST /api/products - Crear un producto válido y responder 201", async () => {
     const newProduct = {
       name: "  Teclado Mecánico RGB  ",
@@ -61,7 +58,6 @@ describe("API /api/products - Jornada 2 (HU02 Alta)", () => {
     createdProductId = res.body.data.id;
   });
 
-  // Caso de aceptación 2: Precio inválido responde 400 y no guarda en la BD
   test("POST /api/products - Rechaza el preciocon 400, por ser negativo", async () => {
     const invalidProduct = {
       name: "Mouse Gamer",
@@ -75,7 +71,6 @@ describe("API /api/products - Jornada 2 (HU02 Alta)", () => {
     expect(res.body.success).toBe(false);
   });
 
-  // Caso adicional: URL de imagen inválida responde 400
   test("POST /api/products - Rechaza URL inválida con 400, no es el formato URL", async () => {
     const invalidUrlProduct = {
       name: "Monitor 24",
@@ -105,11 +100,10 @@ describe("PUT /api/products/:id", () => {
     expect(res.status).toBe(200);
     const check = await request(app).get(`/api/products/${id}`);
     expect(check.body.data.name).toBe("Nombre editado");
-    await pool.query("DELETE FROM products WHERE id = $1", [id]);
+    await Product.destroy({ where: { id } });
   });
 });
 
-// DELETE /api/products/:id (Jornada 4 - HU04: Eliminar un producto)
 describe("DELETE /api/products/:id", () => {
   it("elimina un producto y luego responde 404", async () => {
     const creado = await admin.post("/api/products").send(valido);

@@ -1,46 +1,32 @@
-// Prepara la base para el login: crea la tabla de usuarios si no existe y, si hay
-// variables de entorno, crea las cuentas iniciales (admin y visitante).
-// Se ejecuta al arrancar el servidor (server.js). Es seguro correrlo varias veces.
-import { pool } from "./db.js";
+// Crea las tablas de los modelos y las cuentas iniciales.
+import { sequelize } from "./db.js";
+import User from "../models/User.js";
 import { hashPassword, validateNewPassword } from "../utils/password.js";
 
 export const ROLES = ["admin", "visitante"];
 
 export async function ensureUsersTable() {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS users (
-      id            SERIAL PRIMARY KEY,
-      email         VARCHAR(255) NOT NULL UNIQUE CHECK (email = LOWER(email)),
-      password_hash TEXT         NOT NULL,
-      role          VARCHAR(20)  NOT NULL CHECK (role IN ('admin', 'visitante')),
-      created_at    TIMESTAMP    NOT NULL DEFAULT NOW()
-    )
-  `);
+  await sequelize.sync();
 }
 
-// Crea un usuario si ese correo todavía no existe. Devuelve true si lo creó.
+// Crea el usuario solo si el correo aún no existe.
 export async function createUserIfMissing(email, password, role) {
   if (!ROLES.includes(role)) throw new Error(`Rol inválido: ${role}`);
   const correo = String(email).trim().toLowerCase();
   const problema = validateNewPassword(password);
   if (problema) throw new Error(problema);
 
-  const existe = await pool.query("SELECT 1 FROM users WHERE email = $1", [correo]);
-  if (existe.rowCount > 0) return false;
-
-  const hash = await hashPassword(password);
-  await pool.query("INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3)", [
-    correo,
-    hash,
-    role,
-  ]);
-  return true;
+  const [, created] = await User.findOrCreate({
+    where: { email: correo },
+    defaults: { passwordHash: await hashPassword(password), role },
+  });
+  return created;
 }
 
-// Cuentas iniciales a partir de variables de entorno (útiles en Render, donde no hay terminal):
+// Cuentas iniciales configuradas con variables de entorno.
 //   ADMIN_EMAIL / ADMIN_PASSWORD        -> rol admin
 //   VISITOR_EMAIL / VISITOR_PASSWORD    -> rol visitante (opcional)
-// Solo crea la cuenta si ese correo no existe; nunca cambia la contraseña de una cuenta existente.
+// No modifica cuentas existentes.
 export async function bootstrapUsers() {
   const cuentas = [
     ["ADMIN_EMAIL", "ADMIN_PASSWORD", "admin"],

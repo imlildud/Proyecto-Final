@@ -1,14 +1,4 @@
-// Contraseñas: nunca se guardan en texto plano, solo un hash lento con sal única.
-//
-// Usamos scrypt, que viene incluido en Node (módulo "crypto"), así que no hace
-// falta instalar nada extra. La guía de OWASP (Password Storage Cheat Sheet)
-// recomienda Argon2id y acepta scrypt cuando Argon2id no está disponible, con
-// alguna de estas configuraciones: N=2^17 r=8 p=1, N=2^16 r=8 p=2, N=2^15 r=8 p=3...
-// Aquí usamos N=2^15, r=8, p=3 (32 MiB de memoria por hash), que es de las más
-// ligeras y cabe bien en el plan gratuito de Render.
-//
-// El hash se guarda con sus parámetros, así se puede subir el costo en el futuro:
-//   scrypt$N$r$p$sal(base64)$hash(base64)
+// scrypt guarda la contraseña con una sal única y sus parámetros.
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 
@@ -18,14 +8,13 @@ const N = 2 ** 15;
 const R = 8;
 const P = 3;
 const KEY_LENGTH = 64;
-// scrypt necesita ~128*N*r bytes (32 MiB); le damos el doble de margen
+// Memoria máxima para scrypt.
 const MAX_MEMORY = 128 * N * R * 2;
 
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 128;
 
-// Reglas para CREAR una contraseña (OWASP: pedir una longitud mínima y permitir
-// contraseñas largas; sin reglas raras de mayúsculas/símbolos).
+// Valida las contraseñas nuevas.
 export function validateNewPassword(password) {
   if (typeof password !== "string" || password.length < PASSWORD_MIN_LENGTH) {
     return `La contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres.`;
@@ -54,15 +43,14 @@ export async function verifyPassword(password, stored) {
       p: Number(p),
       maxmem: 128 * Number(n) * Number(r) * 2,
     });
-    // Comparación en tiempo constante (no se usa === para no filtrar información)
+    // Evita filtrar información sobre el hash.
     return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
   } catch {
     return false;
   }
 }
 
-// Cuando el correo no existe hacemos el mismo trabajo que si existiera, para que
-// el tiempo de respuesta no delate qué correos tienen cuenta (OWASP, Authentication).
+// Igualamos el tiempo de respuesta cuando el correo no existe.
 let dummyHash;
 export async function verifyDummyPassword(password) {
   dummyHash ??= await hashPassword(crypto.randomBytes(16).toString("hex"));

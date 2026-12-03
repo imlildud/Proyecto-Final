@@ -6,7 +6,6 @@ import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    {/* BrowserRouter habilita la navegación entre pantallas (catálogo y edición de producto) */}
     <BrowserRouter>
       <App />
     </BrowserRouter>
