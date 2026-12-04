@@ -4,7 +4,6 @@ import { useProductStore, useCanWrite } from "../store/useProductStore";
 
 export default function ProductCard({ product }) {
   const deleteProduct = useProductStore((state) => state.deleteProduct);
-  // Editar y Eliminar solo se muestran al administrador con sesión (y si el catálogo no es de solo consulta)
   const canWrite = useCanWrite();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);

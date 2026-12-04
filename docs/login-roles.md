@@ -25,10 +25,10 @@ Parte de la propuesta de la investigación INV01 (flujo de login y matriz de per
 ## Cómo funciona
 
 1. React manda correo y contraseña a `POST /api/auth/login`.
-2. Express busca al usuario con una consulta parametrizada y compara la contraseña con el hash.
-3. Si coincide, regenera la sesión y responde 200 con una cookie (`HttpOnly`, `SameSite=Strict`, y `Secure` cuando la conexión es https).
+2. Express busca al usuario con el modelo Sequelize `User` y compara la contraseña con el hash.
+3. Si coincide, regenera la sesión y responde 200 con una cookie `HttpOnly`; en producción usa `SameSite=None; Secure` para permitir solicitudes desde el frontend desplegado aparte.
    Si falla, responde 401 con **el mismo mensaje** tanto si el correo no existe como si la contraseña está mal.
-4. En cada petición que modifica el catálogo, `productRoutes.js` ejecuta primero `requireAuth` (401 si no hay sesión)
+4. En cada petición que modifica el catálogo, `apis/productApi.js` ejecuta primero `requireAuth` (401 si no hay sesión)
    y luego `requireRole("admin")` (403 si el rol no alcanza), y después el controlador de siempre.
 5. `POST /api/auth/logout` destruye la sesión en el servidor. `GET /api/auth/me` dice quién tiene la sesión abierta.
 
@@ -39,10 +39,11 @@ Backend
 - `src/utils/loginLimiter.js`: bloqueo temporal tras 5 intentos fallidos.
 - `src/middleware/session.js`: configuración de la sesión (cookie, caducidad, almacén en PostgreSQL).
 - `src/middleware/auth.js`: `requireAuth` y `requireRole`.
-- `src/controllers/authController.js`, `src/routes/authRoutes.js`, `src/schemas/authSchema.js`: login, logout y me.
-- `src/config/initAuth.js`: crea la tabla `users` si no existe y las cuentas iniciales.
+- `src/controllers/authController.js`, `src/apis/authApi.js`, `src/schemas/authSchema.js`: login, logout y me.
+- `src/models/Product.js` y `src/models/User.js`: definen las tablas mediante Sequelize.
+- `src/config/initAuth.js`: crea las tablas desde los modelos y las cuentas iniciales.
 - `scripts/createUser.js`: crea un usuario desde la terminal (`npm run user:create`).
-- Modificados: `src/app.js`, `src/server.js`, `src/routes/productRoutes.js`, `src/middleware/readOnly.js`, `sql/schema.sql`, `.env.example`, `package.json`.
+- Modificados: `src/app.js`, `src/server.js`, `src/apis/productApi.js`, `src/middleware/readOnly.js`, `.env.example`, `package.json`.
 
 Frontend
 - `src/components/LoginPage.jsx` (nuevo): pantalla de inicio de sesión.
@@ -54,11 +55,13 @@ Pruebas
 
 ## Base de datos
 
-No hay que correr SQL a mano. Al arrancar, el servidor crea solo:
-- la tabla `users` (`id`, `email`, `password_hash`, `role`, `created_at`), con una restricción para que el rol sea `admin` o `visitante`;
+No hay que correr SQL a mano. Al arrancar, Sequelize crea las tablas declaradas
+en `src/models/` si aún no existen:
+- `users` (`id`, `email`, `password_hash`, `role`, `created_at`); el modelo valida el correo y el rol;
+- `products` (`id`, `name`, `price`, `image`, `created_at`);
 - la tabla `session` (la crea la librería `connect-pg-simple`).
-
-El mismo SQL de `users` está en `sql/schema.sql` por si prefieres aplicarlo con `npm run db:init`.
+Para cargar productos de ejemplo en una base vacía, ejecuta `npm run db:init`
+desde `backend`.
 
 ## Variables de entorno
 
@@ -67,7 +70,8 @@ El mismo SQL de `users` está en `sql/schema.sql` por si prefieres aplicarlo con
 | `SESSION_SECRET` | Clave para firmar la cookie de sesión. Larga y aleatoria (mínimo 16 caracteres). |
 | `ADMIN_EMAIL` y `ADMIN_PASSWORD` | Cuenta de administrador que se crea al arrancar **si ese correo no existe**. La contraseña debe tener 12 caracteres o más. |
 | `VISITOR_EMAIL` y `VISITOR_PASSWORD` | Igual, para una cuenta con rol visitante (sirve para probar el 403). Opcional. |
-| `READ_ONLY` | Interruptor general de solo consulta. Con `true` **nadie** puede escribir, ni el admin. Para usar el login debe estar en `false`. |
+| `READ_ONLY` | Interruptor general de solo consulta. Con `true` **nadie** puede escribir, ni el admin. Para usar el CRUD debe estar en `false`. |
+| `CLIENT_URL` | Origen exacto del frontend permitido por CORS y por la verificación de origen de las escrituras. |
 
 Para generar un `SESSION_SECRET`:
 
@@ -92,7 +96,7 @@ Con Postman o `curl` se puede ver cada código: un `POST /api/products` sin cook
 - **Sesión en el servidor**: la cookie solo lleva un identificador. Caduca a los **30 minutos sin actividad** y, de todas formas, a las **8 horas** de haber iniciado sesión. Al iniciar sesión se regenera el identificador y al cerrar sesión se destruye en el servidor.
 - **El rol se lee de la base en cada petición protegida.** Si a alguien le quitan el rol de admin o borran su cuenta, pierde el permiso de inmediato, sin esperar a que caduque la sesión.
 - **Intentos fallidos**: 5 fallos con el mismo correo desde la misma IP bloquean ese intento durante un rato (429). El contador vive en memoria, así que se reinicia cuando el servidor se reinicia.
-- **CSRF**: la cookie usa `SameSite=Strict` y la API solo lee cuerpos JSON, lo que reduce mucho el riesgo, pero **no** se implementó un token anti-CSRF. Queda como mejora.
+- **CSRF**: como el frontend y el backend se despliegan en orígenes distintos, las cookies de producción usan `SameSite=None; Secure`. CORS y una verificación del encabezado `Origin` limitan las escrituras al frontend configurado en `CLIENT_URL`.
 - **No hay registro público.** Las cuentas se crean con las variables `ADMIN_*` / `VISITOR_*` o con `npm run user:create`.
 - Fuera de alcance: autenticación de varios factores y recuperación de contraseña.
 

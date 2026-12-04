@@ -1,20 +1,16 @@
-// Límite sencillo de intentos fallidos de inicio de sesión (en memoria).
-// Si una misma IP falla 5 veces con el mismo correo, se le pide esperar hasta 10 minutos.
-// Se cuenta por IP + correo para que alguien no pueda dejar fuera a otra persona
-// solo escribiendo su correo desde otra computadora.
-// Nota: al estar en memoria, se reinicia cuando el servidor se reinicia.
+// Limita intentos fallidos por IP y correo durante 10 minutos.
+// El contador se reinicia al reiniciar el servidor.
 
 const MAX_FALLOS = 5;
 const VENTANA_MS = 10 * 60 * 1000;
 
-const intentos = new Map(); // clave -> { fallos, desde }
+const intentos = new Map();
 
 function vigente(registro) {
   return registro && Date.now() - registro.desde < VENTANA_MS;
 }
 
 export const loginLimiter = {
-  // Segundos que faltan para poder volver a intentar (0 si no está bloqueado)
   secondsToWait(clave) {
     const r = intentos.get(clave);
     if (!vigente(r)) {
@@ -34,7 +30,6 @@ export const loginLimiter = {
   },
 };
 
-// Limpieza de registros viejos para que el Map no crezca sin límite
 setInterval(() => {
   for (const [clave, r] of intentos) if (!vigente(r)) intentos.delete(clave);
 }, VENTANA_MS).unref();

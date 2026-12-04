@@ -1,7 +1,7 @@
 import "dotenv/config";
 import request from "supertest";
 import app from "../src/app.js";
-import { pool } from "../src/config/db.js";
+import { pool, sequelize } from "../src/config/db.js";
 
 const valido = {
   name: "Producto que no debe guardarse",
@@ -12,12 +12,13 @@ const valido = {
 const readOnlyOriginal = process.env.READ_ONLY;
 
 afterEach(() => {
-  // Dejamos READ_ONLY como estaba para no afectar a otras pruebas
+  // Restaura READ_ONLY para las demás pruebas.
   if (readOnlyOriginal === undefined) delete process.env.READ_ONLY;
   else process.env.READ_ONLY = readOnlyOriginal;
 });
 
 afterAll(async () => {
+  await sequelize.close();
   await pool.end();
 });
 
@@ -43,6 +44,14 @@ describe("HU05 - API lista para publicarse", () => {
     const res = await request(app).get("/api/no-existe");
     expect(res.status).toBe(404);
     expect(res.body.success).toBe(false);
+  });
+
+  test("rechaza escrituras desde otro origen", async () => {
+    const res = await request(app)
+      .post("/api/products")
+      .set("Origin", "https://sitio-no-autorizado.example")
+      .send(valido);
+    expect(res.status).toBe(403);
   });
 });
 

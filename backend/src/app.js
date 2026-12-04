@@ -1,35 +1,40 @@
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
-import productRoutes from "./routes/productRoutes.js";
-import systemRoutes from "./routes/systemRoutes.js";
-import authRoutes from "./routes/authRoutes.js";
+import productApi from "./apis/productApi.js";
+import systemApi from "./apis/systemApi.js";
+import authApi from "./apis/authApi.js";
 import { readOnlyGuard } from "./middleware/readOnly.js";
 import { sessionMiddleware } from "./middleware/session.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+const allowedOrigin = process.env.CLIENT_URL || "http://localhost:5173";
 
-// Si Render (o cualquier hosting) está delante, así Express ve la IP y el https reales
+// Necesario para reconocer HTTPS detrás del proxy de Render.
 app.set("trust proxy", 1);
 
 app.use(express.json());
-// credentials: true permite que la cookie de sesión viaje si React y la API están en orígenes distintos
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173", credentials: true }));
+// Permite enviar cookies entre el frontend y la API.
+app.use(cors({ origin: allowedOrigin, credentials: true }));
+app.use((req, res, next) => {
+  const isWriteRequest = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+  const origin = req.get("Origin");
+
+  if (isWriteRequest && origin && origin !== allowedOrigin) {
+    return res.status(403).json({ success: false, message: "Origen no permitido" });
+  }
+  next();
+});
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
     contentSecurityPolicy: {
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-        // Las imágenes de los productos vienen de URLs externas (picsum, unsplash...);
-        // con la política por defecto de helmet el navegador las bloquearía.
+        // Permite cargar imágenes externas.
         "img-src": ["'self'", "data:", "https:"],
-        // Evita que al probar la compilación en http://localhost el navegador intente pedir todo por https
+        // Evita forzar HTTPS en desarrollo local.
         "upgrade-insecure-requests": null,
       },
     },
@@ -37,32 +42,17 @@ app.use(
 );
 app.use(morgan("dev"));
 
-// Sesión con cookie: identifica a quien inició sesión (login con roles)
 app.use("/api", sessionMiddleware);
 
-// Con READ_ONLY=true bloquea POST/PUT/DELETE en toda la API (HU05).
-// Es un interruptor general de emergencia; los permisos por rol se revisan en productRoutes.
-app.use("/api", readOnlyGuard);
+// Bloquea las escrituras de productos cuando READ_ONLY=true.
+app.use("/api/products", readOnlyGuard);
 
-app.use("/api", systemRoutes);
-app.use("/api/auth", authRoutes);
-app.use("/api/products", productRoutes);
+app.use("/api", systemApi);
+app.use("/api/auth", authApi);
+app.use("/api/products", productApi);
 
-// Cualquier otra ruta /api responde JSON, no la página de React
 app.use("/api", (req, res) => {
   res.status(404).json({ success: false, message: "Ruta no encontrada" });
 });
-
-// Si existe la compilación de React (frontend/dist), Express la sirve y así
-// catálogo y API quedan en la misma URL (un solo servicio en Render).
-const distPath = path.resolve(__dirname, "../../frontend/dist");
-if (fs.existsSync(path.join(distPath, "index.html"))) {
-  app.use(express.static(distPath));
-  // Rutas de React Router (/product/3, etc.): al recargar, devolvemos index.html
-  app.use((req, res, next) => {
-    if (req.method !== "GET") return next();
-    res.sendFile(path.join(distPath, "index.html"));
-  });
-}
 
 export default app;
