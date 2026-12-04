@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useProductStore } from "../store/useProductStore";
 
-// Pantalla de inicio de sesión (login con roles)
 export default function LoginPage() {
   const navigate = useNavigate();
   const login = useProductStore((s) => s.login);
@@ -13,7 +12,6 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  // Si ya hay sesión (o se acaba de iniciar), volvemos al catálogo
   useEffect(() => {
     if (user) navigate("/");
   }, [user, navigate]);

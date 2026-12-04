@@ -1,7 +1,4 @@
-// Modo "solo consulta" para la URL pública (HU05).
-// Con READ_ONLY=true la API sigue respondiendo GET, pero rechaza cualquier
-// operación que modifique el catálogo (POST, PUT, DELETE...).
-// Se lee en cada petición para poder cambiarlo sin tocar el código.
+// Bloquea las escrituras cuando READ_ONLY=true.
 
 const METODOS_DE_LECTURA = new Set(["GET", "HEAD", "OPTIONS"]);
 

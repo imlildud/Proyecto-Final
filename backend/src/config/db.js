@@ -1,5 +1,6 @@
 import "dotenv/config";
 import pg from "pg";
+import { Sequelize } from "sequelize";
 
 if (!process.env.DATABASE_URL) {
   console.error(
@@ -8,19 +9,26 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-// Pool de conexiones. Funciona igual con el Postgres local de Docker y con Neon:
-// para Neon basta usar su cadena de conexión terminada en ?sslmode=require
-// (el SSL lo toma de la propia cadena, no hay que tocar nada más aquí).
+// El SSL de Neon se configura en DATABASE_URL.
+export const sequelize = new Sequelize(process.env.DATABASE_URL, {
+  dialect: "postgres",
+  logging: false,
+  pool: {
+    max: 8,
+    idle: 30000,
+    acquire: 15000,
+  },
+});
+
+// connect-pg-simple utiliza este pool para guardar las sesiones.
 export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  max: 10,
+  max: 2,
   idleTimeoutMillis: 30000,
-  // Neon suspende la base cuando no se usa; la primera consulta puede tardar unos segundos
   connectionTimeoutMillis: 15000,
 });
 
-// Si Neon cierra una conexión que estaba inactiva, pg emite un "error" en el pool.
-// Sin este manejador Node lo toma como excepción sin atrapar y se cae toda la API.
+// Evita que un error en una conexión inactiva detenga la API.
 pool.on("error", (err) => {
   console.error("Conexión inactiva con error (el pool abrirá otra):", err.message);
 });

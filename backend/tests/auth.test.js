@@ -1,9 +1,11 @@
-// Login con roles: 401 sin sesión, 403 con sesión pero sin permiso, y administrador autorizado.
+// Pruebas de acceso según sesión y rol.
 import "dotenv/config";
 import crypto from "node:crypto";
 import request from "supertest";
 import app from "../src/app.js";
-import { pool } from "../src/config/db.js";
+import { pool, sequelize } from "../src/config/db.js";
+import Product from "../src/models/Product.js";
+import User from "../src/models/User.js";
 import {
   prepararUsuarios,
   crearUsuarioDePrueba,
@@ -31,10 +33,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (idsCreados.length) await pool.query("DELETE FROM products WHERE id = ANY($1)", [idsCreados]);
+  if (idsCreados.length) await Product.destroy({ where: { id: idsCreados } });
   await limpiarUsuarios();
   if (readOnlyOriginal === undefined) delete process.env.READ_ONLY;
   else process.env.READ_ONLY = readOnlyOriginal;
+  await sequelize.close();
   await pool.end();
 });
 
@@ -122,7 +125,7 @@ describe("Inicio de sesión", () => {
     expect(cookieHttp).toMatch(/SameSite=Strict/i);
     expect(cookieHttp).not.toMatch(/Secure/i);
 
-    // Detrás del proxy de Render llega este encabezado
+    // Render envía este encabezado desde el proxy.
     const https = await request(app)
       .post("/api/auth/login")
       .set("X-Forwarded-Proto", "https")
@@ -187,14 +190,14 @@ describe("GET /api/auth/me y cierre de sesión", () => {
       .send({ email: adminUser.email, password: adminUser.password });
     const cookie = login.headers["set-cookie"].find((c) => c.startsWith("sid=")).split(";")[0];
 
-    // Con la cookie, el admin puede escribir
+    // El administrador puede escribir con su sesión.
     const ok = await request(app).post("/api/products").set("Cookie", cookie).send(valido);
     expect(ok.status).toBe(201);
     idsCreados.push(ok.body.data.id);
 
     await request(app).post("/api/auth/logout").set("Cookie", cookie).expect(200);
 
-    // Reenviamos la cookie anterior a mano: ya no debe funcionar
+    // La cookie anterior ya no es válida.
     const despues = await request(app).post("/api/products").set("Cookie", cookie).send(valido);
     expect(despues.status).toBe(401);
   });
@@ -202,7 +205,7 @@ describe("GET /api/auth/me y cierre de sesión", () => {
   test("si borran la cuenta, la sesión abierta deja de funcionar enseguida", async () => {
     const temporal = await crearUsuarioDePrueba("admin");
     const agente = await iniciarSesion(temporal);
-    await pool.query("DELETE FROM users WHERE id = $1", [temporal.id]);
+    await User.destroy({ where: { id: temporal.id } });
     const res = await agente.post("/api/products").send(valido);
     expect(res.status).toBe(401);
   });
@@ -210,7 +213,7 @@ describe("GET /api/auth/me y cierre de sesión", () => {
   test("si le quitan el rol de admin, pierde el permiso al instante", async () => {
     const temporal = await crearUsuarioDePrueba("admin");
     const agente = await iniciarSesion(temporal);
-    await pool.query("UPDATE users SET role = 'visitante' WHERE id = $1", [temporal.id]);
+    await User.update({ role: "visitante" }, { where: { id: temporal.id } });
     const res = await agente.post("/api/products").send(valido);
     expect(res.status).toBe(403);
   });
@@ -232,7 +235,7 @@ describe("Modo de solo consulta general (READ_ONLY=true)", () => {
 });
 
 test("las contraseñas se guardan como hash scrypt, nunca en texto plano", async () => {
-  const { rows } = await pool.query("SELECT password_hash FROM users WHERE id = $1", [adminUser.id]);
-  expect(rows[0].password_hash.startsWith("scrypt$")).toBe(true);
-  expect(rows[0].password_hash).not.toContain(PASSWORD_DE_PRUEBA);
+  const user = await User.findByPk(adminUser.id, { attributes: ["passwordHash"] });
+  expect(user.passwordHash.startsWith("scrypt$")).toBe(true);
+  expect(user.passwordHash).not.toContain(PASSWORD_DE_PRUEBA);
 });

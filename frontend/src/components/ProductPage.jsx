@@ -2,13 +2,11 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useProductStore, useCanWrite } from "../store/useProductStore";
 
-// Pantalla de edición de un producto (Jornada 3 - HU03)
 export default function ProductPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const fetchProductById = useProductStore((s) => s.fetchProductById);
   const updateProduct = useProductStore((s) => s.updateProduct);
-  // Si alguien entra a /product/:id a mano sin ser administrador, no mostramos el formulario
   const readOnly = useProductStore((s) => s.readOnly);
   const user = useProductStore((s) => s.user);
   const authChecked = useProductStore((s) => s.authChecked);
@@ -19,7 +17,6 @@ export default function ProductPage() {
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
 
-  // Cargamos el producto por ID para precargar el formulario
   useEffect(() => {
     (async () => {
       const result = await fetchProductById(id);
@@ -27,7 +24,6 @@ export default function ProductPage() {
         const { name, price, image } = result.data;
         setForm({ name, price, image });
       } else {
-        // Si el ID no existe (404) o falla la carga, mostramos el error
         setNotFound(true);
         setError(result.message);
       }
@@ -38,7 +34,6 @@ export default function ProductPage() {
   const handleChange = (e) =>
     setForm({ ...form, [e.target.name]: e.target.value });
 
-  // Guardamos el formulario completo; si falla, el catálogo conserva el último dato confirmado
   const handleSave = async () => {
     setError("");
     const result = await updateProduct(Number(id), {
@@ -93,7 +88,6 @@ export default function ProductPage() {
           </div>
         ) : null}
 
-        {/* Si el producto no existe o no se tiene permiso, no mostramos el formulario */}
         {!notFound && canWrite && (
           <div className="flex flex-col gap-3">
             <input className="input input-bordered" name="name" placeholder="Nombre" value={form.name} onChange={handleChange} />

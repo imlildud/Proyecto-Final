@@ -4,12 +4,10 @@ import { useProductStore } from "../store/useProductStore";
 export default function ProductForm({ onSuccess }) {
   const createProduct = useProductStore((state) => state.createProduct);
 
-  // Estado local para los campos del formulario
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [image, setImage] = useState("");
 
-  // Estados para retroalimentación al usuario
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -20,7 +18,6 @@ export default function ProductForm({ onSuccess }) {
     setFormError(null);
     setFieldErrors({});
 
-    // Enviamos los datos al store (price convertido a número)
     const result = await createProduct({
       name,
       price: Number(price),
@@ -30,7 +27,6 @@ export default function ProductForm({ onSuccess }) {
     setSubmitting(false);
 
     if (result.success) {
-      // Limpiamos el formulario y notificamos al componente padre
       setName("");
       setPrice("");
       setImage("");
@@ -51,7 +47,6 @@ export default function ProductForm({ onSuccess }) {
         </div>
       )}
 
-      {/* Campo: Nombre del producto */}
       <div className="form-control">
         <label className="label">
           <span className="label-text font-medium">Nombre del producto</span>
@@ -69,7 +64,6 @@ export default function ProductForm({ onSuccess }) {
         )}
       </div>
 
-      {/* Campo: Precio */}
       <div className="form-control">
         <label className="label">
           <span className="label-text font-medium">Precio</span>
@@ -89,7 +83,6 @@ export default function ProductForm({ onSuccess }) {
         )}
       </div>
 
-      {/* Campo: URL de la imagen */}
       <div className="form-control">
         <label className="label">
           <span className="label-text font-medium">URL de la imagen</span>

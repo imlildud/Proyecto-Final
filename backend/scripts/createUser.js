@@ -1,13 +1,8 @@
-// Crea un usuario desde la terminal (sirve en local o apuntando a Neon con DATABASE_URL).
-//
-//   npm run user:create -- correo@ejemplo.com admin
-//   npm run user:create -- otra@ejemplo.com visitante
-//
-// La contraseña se toma de la variable NEW_USER_PASSWORD o, si no existe, se pregunta.
-// (No se pasa como argumento para que no quede guardada en el historial de la terminal.)
+// Uso: npm run user:create -- <correo> <admin|visitante>
+// La contraseña se toma de NEW_USER_PASSWORD o se pide por consola.
 import "dotenv/config";
 import readline from "node:readline/promises";
-import { pool } from "../src/config/db.js";
+import { pool, sequelize } from "../src/config/db.js";
 import { ensureUsersTable, createUserIfMissing, ROLES } from "../src/config/initAuth.js";
 
 const [email, role] = process.argv.slice(2);
@@ -31,5 +26,6 @@ try {
   console.error("No se pudo crear el usuario:", error.message);
   process.exitCode = 1;
 } finally {
+  await sequelize.close();
   await pool.end();
 }
